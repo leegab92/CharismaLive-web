@@ -1,0 +1,61 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: light;
+}
+
+@layer base {
+  html, body, #root {
+    min-height: 100%;
+  }
+}
+
+/* Custom bright & uplifting live presentation animations */
+@keyframes sunbeamDrift {
+  0% {
+    transform: translate3d(-4%, -4%, 0) scale(1);
+    opacity: 0.72;
+  }
+  50% {
+    transform: translate3d(4%, 3%, 0) scale(1.06);
+    opacity: 0.95;
+  }
+  100% {
+    transform: translate3d(-4%, -4%, 0) scale(1);
+    opacity: 0.72;
+  }
+}
+
+@keyframes cloudFloat {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+@keyframes goldenShimmer {
+  0%, 100% {
+    filter: hue-rotate(0deg) brightness(1);
+  }
+  50% {
+    filter: hue-rotate(8deg) brightness(1.05);
+  }
+}
+
+.animate-sunbeam {
+  animation: sunbeamDrift 14s ease-in-out infinite;
+}
+
+.animate-cloud-flow {
+  background-size: 220% 220%;
+  animation: cloudFloat 18s ease-in-out infinite;
+}
+
+.animate-golden-shimmer {
+  animation: goldenShimmer 12s ease-in-out infinite;
+}
