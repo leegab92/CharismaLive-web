@@ -13,6 +13,7 @@ export const DEFAULT_TEXT_SETTINGS: TextSettings = {
 };
 
 export const DEFAULT_BACKGROUND: BackgroundConfig = {
+  enabled: true,
   kind: 'animation',
   animationId: 'morning-sunbeams',
   brightnessOverlay: 0.12,

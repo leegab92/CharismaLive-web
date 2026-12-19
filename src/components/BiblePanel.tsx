@@ -1,13 +1,20 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   BookOpen,
   Calendar,
+  CheckCircle2,
   CheckSquare,
+  DownloadCloud,
+  Edit3,
   ListPlus,
+  Loader2,
   Play,
+  Plus,
+  Save,
   Search,
   Square,
   Upload,
+  X,
 } from 'lucide-react';
 import {
   CATHOLIC_BIBLE_BOOKS,
@@ -18,10 +25,18 @@ import type {
   BibleVerseEntry,
   SlidePayload,
 } from '../types/worship';
+import {
+  downloadFullBibleOffline,
+  fetchChapterVerses,
+  isFullBibleDownloaded,
+  loadBibleEdits,
+  saveBibleVerseEdit,
+  searchBibleOnlineKeywords,
+} from '../utils/bibleFetcher';
 import { getLiturgicalDayInfo } from '../utils/liturgicalCalendar';
 
 interface BiblePanelProps {
-  verses: BibleVerseEntry[];
+  customImportedVerses: BibleVerseEntry[];
   onImportBibleVerses: (entries: BibleVerseEntry[]) => void;
   onPreviewSlides: (slides: SlidePayload[], index?: number) => void;
   onGoLiveSlides: (slides: SlidePayload[], index?: number, label?: string) => void;
@@ -29,7 +44,7 @@ interface BiblePanelProps {
 }
 
 export const BiblePanel: React.FC<BiblePanelProps> = ({
-  verses,
+  customImportedVerses,
   onImportBibleVerses,
   onPreviewSlides,
   onGoLiveSlides,
@@ -44,55 +59,54 @@ export const BiblePanel: React.FC<BiblePanelProps> = ({
   const [selectedChapter, setSelectedChapter] = useState<number>(3);
   const [verseFilter, setVerseFilter] = useState<string>('');
   const [selectedVerseKeys, setSelectedVerseKeys] = useState<string[]>([]);
-  const [importStatus, setImportStatus] = useState<string>('');
+
+  const [chapterVerses, setChapterVerses] = useState<BibleVerseEntry[]>([]);
+  const [loadedChapterKey, setLoadedChapterKey] = useState<string>('');
+  const [keywordResults, setKeywordResults] = useState<BibleVerseEntry[] | null>(null);
+  const [searchingOnline, setSearchingOnline] = useState(false);
+  const [editsMap, setEditsMap] = useState<Record<string, BibleVerseEntry>>({});
+  const [offlineReady, setOfflineReady] = useState(false);
+  const [downloadMsg, setDownloadMsg] = useState('');
+  const [downloadingOffline, setDownloadingOffline] = useState(false);
+  const [editingVerse, setEditingVerse] = useState<BibleVerseEntry | null>(null);
 
   const selectedBook =
     CATHOLIC_BIBLE_BOOKS.find((b) => b.id === selectedBookId) ?? CATHOLIC_BIBLE_BOOKS[0];
+  const currentChapterKey = `${selectedBook.id}:${selectedChapter}`;
+  const loadingVerses =
+    searchingOnline || (keywordResults === null && loadedChapterKey !== currentChapterKey);
 
-  const availableChaptersForBook = useMemo(() => {
-    const chaps = new Set<number>();
-    verses.filter((v) => v.bookId === selectedBookId).forEach((v) => chaps.add(v.chapter));
-    if (chaps.size === 0) {
-      return Array.from({ length: selectedBook.chapters }, (_, i) => i + 1);
-    }
-    return Array.from(chaps).sort((a, b) => a - b);
-  }, [verses, selectedBookId, selectedBook.chapters]);
+  // Hydrate saved edits + offline flag
+  useEffect(() => {
+    (async () => {
+      const [edits, ready] = await Promise.all([loadBibleEdits(), isFullBibleDownloaded()]);
+      setEditsMap(edits);
+      setOfflineReady(ready);
+    })();
+  }, []);
 
-  const displayedVerses = useMemo(() => {
-    const parsed = parseScriptureQuery(quickRef, CATHOLIC_BIBLE_BOOKS);
-    if (quickRef.trim() && parsed.book) {
-      return verses.filter((v) => {
-        if (v.bookId !== parsed.book!.id) return false;
-        if (parsed.chapter && v.chapter !== parsed.chapter) return false;
-        if (parsed.verseStart && v.verse < parsed.verseStart) return false;
-        if (parsed.verseEnd && v.verse > parsed.verseEnd) return false;
-        return true;
-      });
-    }
-
-    const q = quickRef.trim().toLowerCase();
-    if (q) {
-      // Fallback keyword search across verses + book names
-      return verses.filter((v) => {
-        const b = CATHOLIC_BIBLE_BOOKS.find((bk) => bk.id === v.bookId);
-        return (
-          v.textEn.toLowerCase().includes(q) ||
-          v.textId.toLowerCase().includes(q) ||
-          b?.nameEn.toLowerCase().includes(q) ||
-          b?.nameId.toLowerCase().includes(q)
-        );
-      });
-    }
-
-    return verses.filter((v) => {
-      if (v.bookId !== selectedBookId) return false;
-      if (v.chapter !== selectedChapter) return false;
-      if (verseFilter.trim()) {
-        return String(v.verse) === verseFilter.trim();
+  // Load full chapter verses whenever book, chapter, or edits change
+  useEffect(() => {
+    let cancelled = false;
+    fetchChapterVerses(selectedBook, selectedChapter, editsMap).then((list) => {
+      if (cancelled) return;
+      const importedMap = new Map<number, BibleVerseEntry>();
+      for (const imp of customImportedVerses) {
+        if (imp.bookId === selectedBook.id && imp.chapter === selectedChapter) {
+          importedMap.set(imp.verse, imp);
+        }
       }
-      return true;
+      const merged = list.map((v) => {
+        const editKey = `${v.bookId}:${v.chapter}:${v.verse}`;
+        return editsMap[editKey] ?? importedMap.get(v.verse) ?? v;
+      });
+      setChapterVerses(merged);
+      setLoadedChapterKey(`${selectedBook.id}:${selectedChapter}`);
     });
-  }, [verses, quickRef, selectedBookId, selectedChapter, verseFilter]);
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedBook, selectedChapter, editsMap, customImportedVerses]);
 
   const verseToSlide = (v: BibleVerseEntry): SlidePayload => {
     const book = CATHOLIC_BIBLE_BOOKS.find((b) => b.id === v.bookId);
@@ -126,6 +140,77 @@ export const BiblePanel: React.FC<BiblePanelProps> = ({
       secondaryText: `${v.verse}. ${v.textId}`,
     };
   };
+
+  // Run search (used on Enter press, suggested reading click, or Search button)
+  const executeSearch = async (queryOverride?: string) => {
+    const raw = (queryOverride ?? quickRef).trim();
+    if (!raw) {
+      setKeywordResults(null);
+      setVerseFilter('');
+      return;
+    }
+
+    const parsed = parseScriptureQuery(raw, CATHOLIC_BIBLE_BOOKS);
+    if (parsed.book) {
+      setKeywordResults(null);
+      const targetBook = parsed.book;
+      const targetChap = Math.min(
+        targetBook.chapters,
+        Math.max(1, parsed.chapter ?? 1)
+      );
+      setSelectedBookId(targetBook.id);
+      setSelectedChapter(targetChap);
+      if (parsed.verseStart) {
+        setVerseFilter(
+          parsed.verseEnd && parsed.verseEnd !== parsed.verseStart
+            ? `${parsed.verseStart}-${parsed.verseEnd}`
+            : String(parsed.verseStart)
+        );
+      } else {
+        setVerseFilter('');
+      }
+
+      // Immediately fetch & preview first matching verse
+      setSearchingOnline(true);
+      const list = await fetchChapterVerses(targetBook, targetChap, editsMap);
+      setChapterVerses(list);
+      setLoadedChapterKey(`${targetBook.id}:${targetChap}`);
+      setSearchingOnline(false);
+      const firstMatch = parsed.verseStart
+        ? list.find((v) => v.verse >= parsed.verseStart!)
+        : list[0];
+      if (firstMatch) {
+        onPreviewSlides([verseToSlide(firstMatch)], 0);
+      }
+      return;
+    }
+
+    // Keyword / phrase search across English & Bahasa Indonesia verses
+    setSearchingOnline(true);
+    const hits = await searchBibleOnlineKeywords(raw, editsMap);
+    setKeywordResults(hits);
+    setSearchingOnline(false);
+    if (hits.length > 0) {
+      onPreviewSlides([verseToSlide(hits[0])], 0);
+    }
+  };
+
+  const displayedVerses = useMemo(() => {
+    if (keywordResults !== null) return keywordResults;
+    if (!verseFilter.trim()) return chapterVerses;
+
+    const rangeMatch = verseFilter.trim().match(/^(\d+)\s*-\s*(\d+)$/);
+    if (rangeMatch) {
+      const start = Number(rangeMatch[1]);
+      const end = Number(rangeMatch[2]);
+      return chapterVerses.filter((v) => v.verse >= start && v.verse <= end);
+    }
+    const single = Number(verseFilter.trim());
+    if (!Number.isNaN(single)) {
+      return chapterVerses.filter((v) => v.verse === single);
+    }
+    return chapterVerses;
+  }, [chapterVerses, keywordResults, verseFilter]);
 
   const makeKey = (v: BibleVerseEntry) => `${v.bookId}:${v.chapter}:${v.verse}`;
 
@@ -174,6 +259,19 @@ export const BiblePanel: React.FC<BiblePanelProps> = ({
     setSelectedVerseKeys([]);
   };
 
+  const handleDownloadOffline = async () => {
+    setDownloadingOffline(true);
+    setDownloadMsg('Starting full 73-book Bible download...');
+    try {
+      await downloadFullBibleOffline((msg) => setDownloadMsg(msg));
+      setOfflineReady(true);
+    } catch {
+      setDownloadMsg('Download paused or failed. Please check internet connection and retry.');
+    } finally {
+      setDownloadingOffline(false);
+    }
+  };
+
   const handleImportJson = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -185,14 +283,21 @@ export const BiblePanel: React.FC<BiblePanelProps> = ({
           (x) => x.bookId && typeof x.chapter === 'number' && typeof x.verse === 'number'
         ) as BibleVerseEntry[];
         onImportBibleVerses(valid);
-        setImportStatus(`Imported ${valid.length} verses from ${file.name}`);
+        setDownloadMsg(`Imported ${valid.length} custom verses from ${file.name}`);
       } else {
-        setImportStatus('JSON must be an array of { bookId, chapter, verse, textEn, textId }.');
+        setDownloadMsg('JSON must be an array of { bookId, chapter, verse, textEn, textId }.');
       }
     } catch {
-      setImportStatus('Could not parse Bible JSON file.');
+      setDownloadMsg('Could not parse Bible JSON file.');
     }
     e.target.value = '';
+  };
+
+  const handleSaveEditedVerse = async () => {
+    if (!editingVerse) return;
+    const updated = await saveBibleVerseEdit(editingVerse);
+    setEditsMap(updated);
+    setEditingVerse(null);
   };
 
   const colorPillMap: Record<string, string> = {
@@ -237,7 +342,10 @@ export const BiblePanel: React.FC<BiblePanelProps> = ({
                 {liturgical.suggestedReadings.map((ref) => (
                   <button
                     key={ref}
-                    onClick={() => setQuickRef(ref)}
+                    onClick={() => {
+                      setQuickRef(ref);
+                      void executeSearch(ref);
+                    }}
                     className="px-2 py-0.5 rounded-md bg-white border border-stone-200 hover:border-amber-400 text-[11px] font-semibold text-amber-800 cursor-pointer"
                   >
                     {ref}
@@ -259,18 +367,31 @@ export const BiblePanel: React.FC<BiblePanelProps> = ({
         </div>
       </div>
 
-      {/* Scripture Search & Book/Chapter/Verse Selector */}
+      {/* Scripture Search (Press Enter!) & Book/Chapter/Verse Selector */}
       <div className="bg-stone-50 border border-stone-200 rounded-2xl p-3 space-y-2.5">
         <div className="flex flex-wrap items-center gap-2">
-          <div className="relative flex-1 min-w-[220px]">
+          <div className="relative flex-1 min-w-[230px]">
             <Search className="w-4 h-4 text-amber-600 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={quickRef}
               onChange={(e) => setQuickRef(e.target.value)}
-              placeholder='Search by book, chapter & verse (e.g. "John 3:16-18", "Sirakh 2:1", "Mazmur 23")'
-              className="w-full pl-9 pr-3 py-2 rounded-xl bg-white border border-stone-300 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-400"
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  void executeSearch();
+                }
+              }}
+              placeholder='Type book/chapter/verse or keyword & press Enter (e.g. "Yohanes 3:16", "Sirakh 2", "kasih")'
+              className="w-full pl-9 pr-16 py-2 rounded-xl bg-white border border-stone-300 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-400"
             />
+            <button
+              type="button"
+              onClick={() => void executeSearch()}
+              className="absolute right-1.5 top-1/2 -translate-y-1/2 px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-bold cursor-pointer"
+            >
+              Go
+            </button>
           </div>
 
           <div className="inline-flex rounded-xl border border-stone-300 bg-white p-0.5">
@@ -289,9 +410,30 @@ export const BiblePanel: React.FC<BiblePanelProps> = ({
             ))}
           </div>
 
+          <button
+            type="button"
+            onClick={handleDownloadOffline}
+            disabled={downloadingOffline}
+            className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-semibold cursor-pointer ${
+              offlineReady
+                ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
+                : 'bg-sky-600 hover:bg-sky-700 border-sky-700 text-white'
+            }`}
+            title="Cache all 73 books & chapters offline in browser"
+          >
+            {downloadingOffline ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : offlineReady ? (
+              <CheckCircle2 className="w-3.5 h-3.5" />
+            ) : (
+              <DownloadCloud className="w-3.5 h-3.5" />
+            )}
+            {offlineReady ? 'Full Bible Offline' : 'Download Full Bible'}
+          </button>
+
           <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-stone-300 hover:bg-stone-100 text-xs font-semibold text-slate-700 cursor-pointer">
             <Upload className="w-3.5 h-3.5 text-sky-600" />
-            Import Bible JSON
+            Import JSON
             <input type="file" accept=".json" onChange={handleImportJson} className="hidden" />
           </label>
         </div>
@@ -300,14 +442,13 @@ export const BiblePanel: React.FC<BiblePanelProps> = ({
           <select
             value={selectedBookId}
             onChange={(e) => {
-              const id = e.target.value;
-              setSelectedBookId(id);
+              setKeywordResults(null);
               setQuickRef('');
-              const firstChap =
-                verses.find((v) => v.bookId === id)?.chapter ?? 1;
-              setSelectedChapter(firstChap);
+              setVerseFilter('');
+              setSelectedBookId(e.target.value);
+              setSelectedChapter(1);
             }}
-            className="px-3 py-1.5 rounded-xl border border-stone-300 bg-white text-xs font-semibold text-slate-800 max-w-[260px]"
+            className="px-3 py-1.5 rounded-xl border border-stone-300 bg-white text-xs font-semibold text-slate-800 max-w-[270px]"
           >
             {CATHOLIC_BIBLE_BOOKS.map((b) => (
               <option key={b.id} value={b.id}>
@@ -320,12 +461,14 @@ export const BiblePanel: React.FC<BiblePanelProps> = ({
           <select
             value={selectedChapter}
             onChange={(e) => {
+              setKeywordResults(null);
               setQuickRef('');
+              setVerseFilter('');
               setSelectedChapter(Number(e.target.value));
             }}
             className="px-3 py-1.5 rounded-xl border border-stone-300 bg-white text-xs font-semibold text-slate-800"
           >
-            {availableChaptersForBook.map((ch) => (
+            {Array.from({ length: selectedBook.chapters }, (_, i) => i + 1).map((ch) => (
               <option key={ch} value={ch}>
                 Chapter {ch}
               </option>
@@ -335,13 +478,27 @@ export const BiblePanel: React.FC<BiblePanelProps> = ({
           <input
             type="text"
             value={verseFilter}
-            onChange={(e) => {
-              setQuickRef('');
-              setVerseFilter(e.target.value);
-            }}
-            placeholder="Verse #"
-            className="w-20 px-2.5 py-1.5 rounded-xl border border-stone-300 bg-white text-xs"
+            onChange={(e) => setVerseFilter(e.target.value)}
+            placeholder="Verse (e.g. 16 or 1-5)"
+            className="w-32 px-2.5 py-1.5 rounded-xl border border-stone-300 bg-white text-xs"
           />
+
+          <button
+            type="button"
+            onClick={() =>
+              setEditingVerse({
+                bookId: selectedBook.id,
+                chapter: selectedChapter,
+                verse: (chapterVerses[chapterVerses.length - 1]?.verse ?? 0) + 1,
+                textEn: '',
+                textId: '',
+              })
+            }
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white border border-stone-300 hover:bg-stone-100 text-xs font-semibold text-slate-700 cursor-pointer"
+          >
+            <Plus className="w-3.5 h-3.5 text-amber-600" />
+            Add / Edit Verse
+          </button>
 
           {selectedVerseKeys.length > 0 && (
             <div className="flex items-center gap-1.5 ml-auto">
@@ -362,26 +519,34 @@ export const BiblePanel: React.FC<BiblePanelProps> = ({
           )}
         </div>
 
-        {importStatus && (
-          <div className="text-xs text-sky-800 bg-sky-50 border border-sky-200 rounded-xl px-3 py-1.5">
-            {importStatus}
+        {downloadMsg && (
+          <div className="text-xs text-sky-900 bg-sky-50 border border-sky-200 rounded-xl px-3 py-1.5 flex items-center justify-between">
+            <span>{downloadMsg}</span>
+            <button onClick={() => setDownloadMsg('')} className="cursor-pointer">
+              <X className="w-3.5 h-3.5" />
+            </button>
           </div>
         )}
       </div>
 
       {/* Verse Results List */}
       <div className="flex-1 bg-white border border-stone-200 rounded-2xl p-3 overflow-y-auto max-h-[340px] space-y-2">
-        {displayedVerses.length === 0 ? (
+        {loadingVerses ? (
+          <div className="py-12 text-center space-y-2">
+            <Loader2 className="w-7 h-7 text-amber-600 animate-spin mx-auto" />
+            <p className="text-xs font-semibold text-slate-500">
+              Loading {selectedBook.nameEn} / {selectedBook.nameId} Chapter {selectedChapter}...
+            </p>
+          </div>
+        ) : displayedVerses.length === 0 ? (
           <div className="py-10 px-4 text-center space-y-2">
             <BookOpen className="w-8 h-8 text-amber-400 mx-auto" />
             <p className="text-sm font-semibold text-slate-700">
-              No verses loaded for this specific chapter yet.
+              No verses found for this filter.
             </p>
             <p className="text-xs text-slate-500 max-w-md mx-auto">
-              Curated Sunday &amp; Deuterocanonical passages (Genesis 1, Tobit 12, Psalm 23/51/118,
-              Wisdom 3, Sirach 2, Isaiah 9/40, Matthew 5/28, Luke 1-2, John 1/3/6/14/15, Acts 2,
-              Romans 8, 1 Cor 13, Philippians 4, Revelation 21) are preloaded. You can import your
-              parish’s full 73-book English &amp; Bahasa Indonesia Bible JSON using the button above.
+              Clear the verse filter or press <strong>Enter</strong> in the search bar to load any
+              book, chapter, or keyword across all 73 Catholic books.
             </p>
           </div>
         ) : (
@@ -423,6 +588,17 @@ export const BiblePanel: React.FC<BiblePanelProps> = ({
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
+                          setEditingVerse({ ...v });
+                        }}
+                        className="p-1 rounded-lg text-slate-500 hover:bg-white hover:text-slate-900 cursor-pointer"
+                        title="Edit English / Bahasa Indonesia verse"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
                           onQueueScriptureSlides([slide], slide.title);
                         }}
                         className="p-1 rounded-lg text-sky-700 hover:bg-sky-100 cursor-pointer"
@@ -457,6 +633,108 @@ export const BiblePanel: React.FC<BiblePanelProps> = ({
           })
         )}
       </div>
+
+      {/* Edit English & Bahasa Indonesia Verse Modal */}
+      {editingVerse && (
+        <div className="fixed inset-0 z-50 bg-slate-900/30 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white border border-stone-200 rounded-3xl shadow-2xl w-full max-w-lg p-6 space-y-4">
+            <div className="flex items-center justify-between border-b border-stone-100 pb-3">
+              <h4 className="font-bold text-base text-slate-900">
+                Edit Scripture Verse (English &amp; Bahasa Indonesia)
+              </h4>
+              <button onClick={() => setEditingVerse(null)} className="cursor-pointer">
+                <X className="w-5 h-5 text-slate-500" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-3 gap-2 text-xs">
+              <div>
+                <label className="font-semibold text-slate-600">Book</label>
+                <select
+                  value={editingVerse.bookId}
+                  onChange={(e) =>
+                    setEditingVerse({ ...editingVerse, bookId: e.target.value })
+                  }
+                  className="w-full mt-1 px-2 py-1.5 rounded-xl border border-stone-300 bg-white"
+                >
+                  {CATHOLIC_BIBLE_BOOKS.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.nameEn}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="font-semibold text-slate-600">Chapter</label>
+                <input
+                  type="number"
+                  min={1}
+                  value={editingVerse.chapter}
+                  onChange={(e) =>
+                    setEditingVerse({ ...editingVerse, chapter: Number(e.target.value) || 1 })
+                  }
+                  className="w-full mt-1 px-2.5 py-1.5 rounded-xl border border-stone-300"
+                />
+              </div>
+              <div>
+                <label className="font-semibold text-slate-600">Verse #</label>
+                <input
+                  type="number"
+                  min={1}
+                  value={editingVerse.verse}
+                  onChange={(e) =>
+                    setEditingVerse({ ...editingVerse, verse: Number(e.target.value) || 1 })
+                  }
+                  className="w-full mt-1 px-2.5 py-1.5 rounded-xl border border-stone-300"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-3 text-xs">
+              <div>
+                <label className="font-semibold text-slate-600">English Text</label>
+                <textarea
+                  rows={3}
+                  value={editingVerse.textEn}
+                  onChange={(e) =>
+                    setEditingVerse({ ...editingVerse, textEn: e.target.value })
+                  }
+                  className="w-full mt-1 px-3 py-2 rounded-xl border border-stone-300 text-sm"
+                />
+              </div>
+              <div>
+                <label className="font-semibold text-slate-600">
+                  Bahasa Indonesia / Malaysia Text
+                </label>
+                <textarea
+                  rows={3}
+                  value={editingVerse.textId}
+                  onChange={(e) =>
+                    setEditingVerse({ ...editingVerse, textId: e.target.value })
+                  }
+                  className="w-full mt-1 px-3 py-2 rounded-xl border border-stone-300 text-sm"
+                />
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                onClick={() => setEditingVerse(null)}
+                className="px-4 py-2 rounded-xl border border-stone-300 text-xs font-semibold cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleSaveEditedVerse}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold cursor-pointer"
+              >
+                <Save className="w-3.5 h-3.5" />
+                Save Verse
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

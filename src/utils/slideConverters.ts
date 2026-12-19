@@ -24,6 +24,9 @@ export function deckToSlides(deck: PptxDeck): SlidePayload[] {
     subtitle: `${deck.fileName} • Slide ${s.index}`,
     mainText: s.paragraphs.join('\n'),
     images: s.images,
+    pptxBackground: s.background,
+    pptxTitleColor: s.titleColor,
+    pptxTextColor: s.textColor,
     musicianMeta: {
       speakerNotes: s.notes,
     },

@@ -42,7 +42,7 @@ export const SongLibraryPanel: React.FC<SongLibraryPanelProps> = ({
   onAddSongsToQueue,
 }) => {
   const [titleQuery, setTitleQuery] = useState('');
-  const [searchLyricsToo, setSearchLyricsToo] = useState(false);
+  const [searchLyricsToo, setSearchLyricsToo] = useState(true);
   const [categoryFilter, setCategoryFilter] = useState<'All' | SongCategory>('All');
   const [selectedSongIds, setSelectedSongIds] = useState<string[]>([]);
   const [activeSongId, setActiveSongId] = useState<string>(songs[0]?.id ?? '');
@@ -124,7 +124,19 @@ export const SongLibraryPanel: React.FC<SongLibraryPanelProps> = ({
             type="text"
             value={titleQuery}
             onChange={(e) => setTitleQuery(e.target.value)}
-            placeholder="Fast search songs by title..."
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && filteredSongs.length > 0) {
+                e.preventDefault();
+                const first = filteredSongs[0];
+                setActiveSongId(first.id);
+                if (e.shiftKey) {
+                  onGoLiveSlides(songToSlides(first), 0, first.title);
+                } else {
+                  onPreviewSlides(songToSlides(first), 0);
+                }
+              }
+            }}
+            placeholder="Search songs by title or lyrics & press Enter..."
             className="w-full pl-9 pr-8 py-2 rounded-xl bg-white border border-stone-300 text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-amber-400"
           />
           {titleQuery && (

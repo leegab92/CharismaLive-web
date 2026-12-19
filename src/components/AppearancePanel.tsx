@@ -282,14 +282,27 @@ export const AppearancePanel: React.FC<AppearancePanelProps> = ({
 
       {/* BACKGROUND ANIMATIONS, UPLOADS & THEME POSTERS */}
       <section className="bg-white border border-stone-200 rounded-2xl p-4 space-y-3.5">
-        <div className="flex items-center justify-between border-b border-stone-100 pb-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 pb-2">
           <div className="flex items-center gap-2">
             <Sparkles className="w-4 h-4 text-amber-600" />
             <h3 className="text-sm font-bold text-slate-900">
               Live Backgrounds &amp; Theme Posters
             </h3>
           </div>
-          <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() =>
+                onUpdateBackground({ ...background, enabled: !background.enabled })
+              }
+              className={`px-3 py-1 rounded-lg text-xs font-bold border cursor-pointer ${
+                background.enabled
+                  ? 'bg-emerald-600 text-white border-emerald-700'
+                  : 'bg-stone-100 text-slate-700 border-stone-300'
+              }`}
+            >
+              Live BG: {background.enabled ? 'ON' : 'OFF'}
+            </button>
             <label className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-stone-100 hover:bg-stone-200 text-xs font-semibold text-slate-700 cursor-pointer">
               <ImageIcon className="w-3.5 h-3.5 text-amber-700" />
               Upload Image

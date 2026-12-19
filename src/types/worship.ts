@@ -29,6 +29,7 @@ export type AnimationPresetId =
   | 'pentecost-warmth';
 
 export interface BackgroundConfig {
+  enabled: boolean; // Toggle live background on/off
   kind: 'animation' | 'image' | 'video';
   animationId: AnimationPresetId;
   customUrl?: string;
@@ -77,6 +78,7 @@ export interface Song {
 
 export interface BibleBookMeta {
   id: string; // e.g., 'GEN', 'TOB', 'JHN'
+  bollsBookId: number; // Book ID on Bolls API (1-66, plus 68-75 for Deuterocanonicals)
   order: number;
   testament: 'OT' | 'Deutero' | 'NT';
   chapters: number;
@@ -118,6 +120,13 @@ export interface MassPart {
   }[];
 }
 
+export interface PptxBackgroundStyle {
+  kind: 'solid' | 'gradient' | 'image';
+  color?: string;
+  gradientCss?: string;
+  imageUrl?: string;
+}
+
 export interface PptxSlide {
   id: string;
   index: number;
@@ -125,6 +134,9 @@ export interface PptxSlide {
   paragraphs: string[];
   notes: string;
   images: string[]; // data URLs extracted from ppt/media
+  background?: PptxBackgroundStyle;
+  titleColor?: string;
+  textColor?: string;
 }
 
 export interface PptxDeck {
@@ -151,6 +163,9 @@ export interface SlidePayload {
   mainText: string;
   secondaryText?: string; // bilingual translation or secondary line
   images?: string[]; // for PPTX slides with images
+  pptxBackground?: PptxBackgroundStyle;
+  pptxTitleColor?: string;
+  pptxTextColor?: string;
   videoUrl?: string; // for live video projection
   musicianMeta?: {
     musicalKey?: string;

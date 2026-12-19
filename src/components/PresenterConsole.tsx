@@ -21,11 +21,11 @@ import {
   Radio,
   RotateCcw,
   Sliders,
+  Sparkles,
   Trash2,
   Upload,
   X,
 } from 'lucide-react';
-import { STARTER_BIBLE_VERSES } from '../data/catholicBible';
 import {
   DEFAULT_BACKGROUND,
   DEFAULT_SONGS,
@@ -33,7 +33,6 @@ import {
   DEFAULT_THEME_POSTERS,
 } from '../data/defaults';
 import { DEFAULT_ORDER_OF_MASS } from '../data/orderOfMass';
-import { SAMPLE_TALK_DECK } from '../utils/pptxParser';
 import type {
   BackgroundConfig,
   BibleVerseEntry,
@@ -77,11 +76,11 @@ export const PresenterConsole: React.FC = () => {
   const [songs, setSongs] = useState<Song[]>(() =>
     loadLocalJson<Song[]>('sp_songs_v1', DEFAULT_SONGS)
   );
-  const [bibleVerses, setBibleVerses] = useState<BibleVerseEntry[]>(STARTER_BIBLE_VERSES);
+  const [bibleVerses, setBibleVerses] = useState<BibleVerseEntry[]>([]);
   const [massParts, setMassParts] = useState<MassPart[]>(() =>
     loadLocalJson<MassPart[]>('sp_mass_v1', DEFAULT_ORDER_OF_MASS)
   );
-  const [pptxDecks, setPptxDecks] = useState<PptxDeck[]>([SAMPLE_TALK_DECK]);
+  const [pptxDecks, setPptxDecks] = useState<PptxDeck[]>([]);
   const [mediaAssets, setMediaAssets] = useState<MediaAsset[]>([]);
   const [queue, setQueue] = useState<QueueItem[]>(() =>
     loadLocalJson<QueueItem[]>('sp_queue_v1', [])
@@ -90,9 +89,10 @@ export const PresenterConsole: React.FC = () => {
   const [textSettings, setTextSettings] = useState<TextSettings>(() =>
     loadLocalJson<TextSettings>('sp_text_v1', DEFAULT_TEXT_SETTINGS)
   );
-  const [background, setBackground] = useState<BackgroundConfig>(() =>
-    loadLocalJson<BackgroundConfig>('sp_bg_v1', DEFAULT_BACKGROUND)
-  );
+  const [background, setBackground] = useState<BackgroundConfig>(() => {
+    const loaded = loadLocalJson<BackgroundConfig>('sp_bg_v1', DEFAULT_BACKGROUND);
+    return { ...DEFAULT_BACKGROUND, ...loaded, enabled: loaded.enabled ?? true };
+  });
   const [posters, setPosters] = useState<ThemePoster[]>(() =>
     loadLocalJson<ThemePoster[]>('sp_posters_v1', DEFAULT_THEME_POSTERS)
   );
@@ -125,7 +125,7 @@ export const PresenterConsole: React.FC = () => {
     (async () => {
       const savedBible = await loadJsonStore<BibleVerseEntry[]>('imported_bible_v1');
       if (savedBible && savedBible.length > 0) {
-        setBibleVerses([...STARTER_BIBLE_VERSES, ...savedBible]);
+        setBibleVerses(savedBible);
       }
       const savedDecks = await loadJsonStore<PptxDeck[]>('pptx_decks_v1');
       if (savedDecks && savedDecks.length > 0) {
@@ -152,7 +152,12 @@ export const PresenterConsole: React.FC = () => {
       if (bgSaved.kind !== 'animation') {
         const blob = await getBlobAsset(`custom-bg-${bgSaved.kind}`);
         if (blob) {
-          setBackground({ ...bgSaved, customUrl: URL.createObjectURL(blob) });
+          setBackground({
+            ...DEFAULT_BACKGROUND,
+            ...bgSaved,
+            enabled: bgSaved.enabled ?? true,
+            customUrl: URL.createObjectURL(blob),
+          });
         } else {
           setBackground(DEFAULT_BACKGROUND);
         }
@@ -326,7 +331,7 @@ export const PresenterConsole: React.FC = () => {
 
   const handleImportBible = async (entries: BibleVerseEntry[]) => {
     await saveJsonStore('imported_bible_v1', entries);
-    setBibleVerses([...STARTER_BIBLE_VERSES, ...entries]);
+    setBibleVerses(entries);
   };
 
   const handleUpdatePptxDecks = async (decks: PptxDeck[]) => {
@@ -481,7 +486,7 @@ export const PresenterConsole: React.FC = () => {
             )}
             {activeTab === 'bible' && (
               <BiblePanel
-                verses={bibleVerses}
+                customImportedVerses={bibleVerses}
                 onImportBibleVerses={handleImportBible}
                 onPreviewSlides={handlePreviewSlides}
                 onGoLiveSlides={handleGoLiveSlides}
@@ -556,13 +561,25 @@ export const PresenterConsole: React.FC = () => {
         <div className="xl:col-span-5 flex flex-col gap-3">
           {/* 4 MASTER OUTPUT TOGGLES: LIVE, PAUSE, BLANK, THEME */}
           <section className="bg-white border border-stone-200 rounded-3xl p-3.5 shadow-xs space-y-3">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
                 Screen Output Controls
               </span>
-              <span className="text-[11px] text-slate-500">
-                Use ← / → keys for Prev / Next Live slide
-              </span>
+              <button
+                type="button"
+                onClick={() =>
+                  setBackground((prev) => ({ ...prev, enabled: !prev.enabled }))
+                }
+                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold border transition-all cursor-pointer ${
+                  background.enabled
+                    ? 'bg-emerald-50 border-emerald-300 text-emerald-800 hover:bg-emerald-100'
+                    : 'bg-stone-100 border-stone-300 text-slate-600 hover:bg-stone-200'
+                }`}
+                title="Toggle live worship background animation/media ON or OFF"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                Live Background: {background.enabled ? 'ON' : 'OFF'}
+              </button>
             </div>
 
             <div className="grid grid-cols-4 gap-2">

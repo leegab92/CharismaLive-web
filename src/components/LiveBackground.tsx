@@ -15,6 +15,7 @@ export const LiveBackground: React.FC<LiveBackgroundProps> = ({ background, comp
 
   // Particle / Sunbeam gentle canvas animation when sanctuary-particles or morning-sunbeams is active
   useEffect(() => {
+    if (!background.enabled) return;
     if (background.kind !== 'animation') return;
     if (
       background.animationId !== 'sanctuary-particles' &&
@@ -73,7 +74,14 @@ export const LiveBackground: React.FC<LiveBackgroundProps> = ({ background, comp
       cancelAnimationFrame(animId);
       window.removeEventListener('resize', resize);
     };
-  }, [background.kind, background.animationId, compact]);
+  }, [background.enabled, background.kind, background.animationId, compact]);
+
+  // When Live Background is toggled OFF, show a clean bright solid ivory canvas
+  if (!background.enabled) {
+    return (
+      <div className="absolute inset-0 bg-[#FAF8F4] pointer-events-none select-none" />
+    );
+  }
 
   return (
     <div className="absolute inset-0 overflow-hidden pointer-events-none select-none">

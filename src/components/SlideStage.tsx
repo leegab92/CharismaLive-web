@@ -67,9 +67,7 @@ export const SlideStage: React.FC<SlideStageProps> = ({
               className="bg-white/80 backdrop-blur-md border border-amber-200/80 shadow-lg rounded-3xl px-10 py-8 max-w-4xl"
               style={{ transform: `scale(${scale < 0.5 ? 0.55 : 1})` }}
             >
-              <div
-                className="inline-flex items-center gap-2 px-4 py-1 rounded-full bg-amber-100 text-amber-900 font-semibold tracking-wider uppercase text-xs mb-4"
-              >
+              <div className="inline-flex items-center gap-2 px-4 py-1 rounded-full bg-amber-100 text-amber-900 font-semibold tracking-wider uppercase text-xs mb-4">
                 CharismaLive Welcome
               </div>
               <h1
@@ -121,7 +119,84 @@ export const SlideStage: React.FC<SlideStageProps> = ({
     );
   }
 
-  // 4. LIVE OR PAUSED SLIDE CONTENT
+  // 4. UPLOADED POWERPOINT SLIDE — Preserves the PowerPoint's own background & styling!
+  //    Never altered by the app's worship Live Background or lyric backdrop overrides.
+  if (slide?.sourceType === 'pptx') {
+    const pptBg = slide.pptxBackground;
+    const bgStyle: React.CSSProperties =
+      pptBg?.kind === 'solid' && pptBg.color
+        ? { backgroundColor: pptBg.color }
+        : pptBg?.kind === 'gradient' && pptBg.gradientCss
+        ? { backgroundImage: pptBg.gradientCss }
+        : { backgroundColor: '#FFFFFF' };
+
+    const titleSize = Math.max(14, Math.round(46 * scale));
+    const bodySize = Math.max(11, Math.round(30 * scale));
+
+    return (
+      <div
+        className="relative w-full h-full overflow-hidden flex flex-col justify-center"
+        style={bgStyle}
+      >
+        {pptBg?.kind === 'image' && pptBg.imageUrl && (
+          <img
+            src={pptBg.imageUrl}
+            alt="PowerPoint slide background"
+            className="absolute inset-0 w-full h-full object-cover pointer-events-none"
+          />
+        )}
+
+        <div
+          className="relative z-10 w-full h-full flex flex-col justify-center"
+          style={{
+            padding: `${Math.round(48 * scale)}px ${Math.round(68 * scale)}px`,
+          }}
+        >
+          {slide.title && (
+            <h2
+              className="font-bold tracking-tight mb-4 break-words"
+              style={{
+                fontSize: `${titleSize}px`,
+                lineHeight: 1.2,
+                color: slide.pptxTitleColor ?? '#1E293B',
+              }}
+            >
+              {slide.title}
+            </h2>
+          )}
+
+          {slide.images && slide.images.length > 0 && (
+            <div className="flex items-center justify-center gap-4 my-2 flex-wrap">
+              {slide.images.map((src, idx) => (
+                <img
+                  key={idx}
+                  src={src}
+                  alt={`PowerPoint graphic ${idx + 1}`}
+                  className="object-contain"
+                  style={{ maxHeight: `${Math.round(380 * scale)}px` }}
+                />
+              ))}
+            </div>
+          )}
+
+          {slide.mainText && (
+            <div
+              className="whitespace-pre-line font-medium break-words"
+              style={{
+                fontSize: `${bodySize}px`,
+                lineHeight: 1.4,
+                color: slide.pptxTextColor ?? '#334155',
+              }}
+            >
+              {slide.mainText}
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  // 5. LIVE OR PAUSED WORSHIP SLIDE (Songs, Bible, Order of Mass)
   const mainStyle = buildTextStyle(textSettings, scale);
   const subtitleSize = Math.max(11, Math.round(textSettings.fontSize * 0.44 * scale));
   const secondarySize = Math.max(12, Math.round(textSettings.fontSize * 0.72 * scale));
@@ -154,7 +229,6 @@ export const SlideStage: React.FC<SlideStageProps> = ({
                 : '0px',
             }}
           >
-            {/* Header / Reference tag */}
             {(slide.title || slide.subtitle) && (
               <div
                 className="mb-2 font-semibold tracking-wide"
@@ -169,22 +243,6 @@ export const SlideStage: React.FC<SlideStageProps> = ({
               </div>
             )}
 
-            {/* Embedded PPTX slide image(s) if present */}
-            {slide.images && slide.images.length > 0 && (
-              <div className="flex justify-center gap-3 mb-3 flex-wrap">
-                {slide.images.slice(0, 2).map((src, idx) => (
-                  <img
-                    key={idx}
-                    src={src}
-                    alt={`Slide visual ${idx + 1}`}
-                    className="rounded-xl shadow-sm object-contain border border-stone-200 bg-white"
-                    style={{ maxHeight: `${Math.round(260 * scale)}px` }}
-                  />
-                ))}
-              </div>
-            )}
-
-            {/* Main Lyrics / Scripture / Mass / Talk text */}
             {formattedMain && (
               <div
                 className="whitespace-pre-line font-semibold break-words"
@@ -194,7 +252,6 @@ export const SlideStage: React.FC<SlideStageProps> = ({
               </div>
             )}
 
-            {/* Bilingual / Secondary translation */}
             {formattedSecondary && (
               <div
                 className="whitespace-pre-line mt-3 pt-3 border-t border-amber-200/70 italic font-medium break-words"
