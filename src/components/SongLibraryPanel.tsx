@@ -22,8 +22,25 @@ interface SongLibraryPanelProps {
   onAddSongsToQueue: (songs: Song[]) => void;
 }
 
-const CATEGORIES: ('All' | SongCategory)[] = [
+const ALPHABET_RANGES = [
   'All',
+  'A-B',
+  'C-D',
+  'E-F',
+  'G-H',
+  'I-J',
+  'K-L',
+  'M-N',
+  'O-P',
+  'Q-R',
+  'S-T',
+  'U-V',
+  'W-X',
+  'Y-Z',
+  '#',
+];
+
+const CATEGORIES: SongCategory[] = [
   'Entrance',
   'Kyrie / Gloria',
   'Psalm / Acclamation',
@@ -34,6 +51,7 @@ const CATEGORIES: ('All' | SongCategory)[] = [
   'Marian',
 ];
 
+
 export const SongLibraryPanel: React.FC<SongLibraryPanelProps> = ({
   songs,
   onUpdateSongs,
@@ -43,15 +61,26 @@ export const SongLibraryPanel: React.FC<SongLibraryPanelProps> = ({
 }) => {
   const [titleQuery, setTitleQuery] = useState('');
   const [searchLyricsToo, setSearchLyricsToo] = useState(true);
-  const [categoryFilter, setCategoryFilter] = useState<'All' | SongCategory>('All');
+  const [alphabetFilter, setAlphabetFilter] = useState<string>('All');
   const [selectedSongIds, setSelectedSongIds] = useState<string[]>([]);
   const [activeSongId, setActiveSongId] = useState<string>(songs[0]?.id ?? '');
   const [editingSong, setEditingSong] = useState<Song | null>(null);
 
   const filteredSongs = useMemo(() => {
     const q = titleQuery.trim().toLowerCase();
-    return songs.filter((song) => {
-      if (categoryFilter !== 'All' && song.category !== categoryFilter) return false;
+    const matches = songs.filter((song) => {
+      const trimmedTitle = song.title.trim();
+      const firstChar = trimmedTitle.charAt(0).toUpperCase();
+
+      if (alphabetFilter !== 'All') {
+        if (alphabetFilter === '#') {
+          if (/^[A-Z]$/.test(firstChar)) return false;
+        } else {
+          const [startChar, endChar] = alphabetFilter.split('-');
+          if (firstChar < startChar || firstChar > endChar) return false;
+        }
+      }
+
       if (!q) return true;
       const inTitle = song.title.toLowerCase().includes(q);
       if (inTitle) return true;
@@ -60,7 +89,10 @@ export const SongLibraryPanel: React.FC<SongLibraryPanelProps> = ({
       }
       return false;
     });
-  }, [songs, titleQuery, searchLyricsToo, categoryFilter]);
+
+    return matches.sort((a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: 'accent', numeric: true }));
+  }, [songs, titleQuery, searchLyricsToo, alphabetFilter]);
+
 
   const activeSong = songs.find((s) => s.id === activeSongId) ?? filteredSongs[0] ?? null;
 
@@ -178,19 +210,19 @@ export const SongLibraryPanel: React.FC<SongLibraryPanelProps> = ({
         )}
       </div>
 
-      {/* Category Filter Pills */}
+      {/* Alphabetical Title Filter Bar */}
       <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-        {CATEGORIES.map((cat) => (
+        {ALPHABET_RANGES.map((range) => (
           <button
-            key={cat}
-            onClick={() => setCategoryFilter(cat)}
+            key={range}
+            onClick={() => setAlphabetFilter(range)}
             className={`px-3 py-1 rounded-full text-xs font-semibold whitespace-nowrap border transition-colors cursor-pointer ${
-              categoryFilter === cat
+              alphabetFilter === range
                 ? 'bg-amber-100 text-amber-900 border-amber-300'
                 : 'bg-white text-slate-600 border-stone-200 hover:bg-stone-50'
             }`}
           >
-            {cat}
+            {range}
           </button>
         ))}
       </div>
@@ -440,7 +472,7 @@ const SongEditorModal: React.FC<{
                 onChange={(e) => setDraft({ ...draft, category: e.target.value as SongCategory })}
                 className="w-full px-3 py-2 rounded-xl border border-stone-300 text-sm bg-white"
               >
-                {CATEGORIES.filter((c) => c !== 'All').map((c) => (
+                {CATEGORIES.map((c) => (
                   <option key={c} value={c}>
                     {c}
                   </option>
