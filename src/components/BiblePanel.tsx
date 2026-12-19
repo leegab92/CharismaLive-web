@@ -34,6 +34,7 @@ import {
   searchBibleOnlineKeywords,
 } from '../utils/bibleFetcher';
 import { getLiturgicalDayInfo } from '../utils/liturgicalCalendar';
+import { fetchUniversalisForLiturgicalDay, getUniversalisUrl } from '../utils/universalis';
 
 interface BiblePanelProps {
   customImportedVerses: BibleVerseEntry[];
@@ -69,6 +70,41 @@ export const BiblePanel: React.FC<BiblePanelProps> = ({
   const [downloadMsg, setDownloadMsg] = useState('');
   const [downloadingOffline, setDownloadingOffline] = useState(false);
   const [editingVerse, setEditingVerse] = useState<BibleVerseEntry | null>(null);
+
+  // Universalis Mass readings
+  const [universalisCitations, setUniversalisCitations] = useState<string[]>([]);
+  const [universalisUrl, setUniversalisUrl] = useState<string>('');
+  const [universalisLoading, setUniversalisLoading] = useState(false);
+  const [universalisError, setUniversalisError] = useState<string | null>(null);
+
+  // Fetch Universalis data when calendar date changes
+  useEffect(() => {
+    let cancelled = false;
+    setUniversalisLoading(true);
+    setUniversalisError(null);
+
+    fetchUniversalisForLiturgicalDay(liturgical)
+      .then(({ citations, universalisUrl }) => {
+        if (!cancelled) {
+          setUniversalisCitations(citations);
+          setUniversalisUrl(universalisUrl);
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setUniversalisError(err.message);
+          setUniversalisCitations(liturgical.suggestedReadings);
+          setUniversalisUrl(getUniversalisUrl(liturgical.isoDate));
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setUniversalisLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [liturgical]);
 
   const selectedBook =
     CATHOLIC_BIBLE_BOOKS.find((b) => b.id === selectedBookId) ?? CATHOLIC_BIBLE_BOOKS[0];
@@ -338,8 +374,16 @@ export const BiblePanel: React.FC<BiblePanelProps> = ({
                 <span className="font-medium">{liturgical.malaysiaDateStr}</span>
               </p>
               <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
-                <span className="text-[11px] font-semibold text-slate-500">Suggested:</span>
-                {liturgical.suggestedReadings.map((ref) => (
+                <span className="text-[11px] font-semibold text-slate-500">Source:</span>
+                <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-900 border border-amber-200">
+                  Universalis (Calendar: Asia - Malaysia)
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
+                <span className="text-[11px] font-semibold text-slate-500">
+                  {universalisLoading ? 'Loading readings...' : 'Suggested:'}
+                </span>
+                {(universalisLoading ? [] : universalisCitations).map((ref) => (
                   <button
                     key={ref}
                     onClick={() => {
@@ -351,7 +395,26 @@ export const BiblePanel: React.FC<BiblePanelProps> = ({
                     {ref}
                   </button>
                 ))}
+                {universalisLoading && (
+                  <span className="px-2 py-0.5 rounded-md bg-stone-100 text-stone-500 text-[11px] animate-pulse">Loading…</span>
+                )}
+                {universalisUrl && !universalisLoading && (
+                  <a
+                    href={universalisUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="px-2 py-0.5 rounded-md bg-white border border-sky-300 hover:border-sky-500 text-[11px] font-semibold text-sky-700 cursor-pointer hover:underline"
+                    title="Open Universalis Mass readings for this date"
+                  >
+                    View on Universalis
+                  </a>
+                )}
               </div>
+              {universalisError && (
+                <p className="text-xs text-rose-600 mt-1">
+                  Universalis fetch failed: {universalisError}. Using local calendar.
+                </p>
+              )}
             </div>
           </div>
 
