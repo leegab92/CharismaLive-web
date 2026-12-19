@@ -1,4 +1,17 @@
-// Malaysia Catholic Liturgical Calendar Calculator (Asia/Kuala_Lumpur)
+import {
+  ADVENT_SUNDAY_READINGS,
+  ADVENT_WEEKDAY_READINGS,
+  EASTER_SUNDAY_READINGS,
+  EASTER_WEEKDAY_READINGS,
+  LATE_ADVENT_READINGS,
+  LENT_SUNDAY_READINGS,
+  LENT_WEEKDAY_READINGS,
+  ORDINARY_SUNDAY_READINGS,
+  ORDINARY_WEEKDAY_FIRST_READINGS,
+  ORDINARY_WEEKDAY_GOSPELS,
+  ORDINARY_WEEKDAY_PSALMS,
+} from '../data/lectionaryReadings';
+
 // Computes Easter Sunday (Computus), Advent, Christmas, Lent, Triduum, Eastertide, Ordinary Time,
 // Sunday Cycle (A/B/C), Weekday Cycle (I/II), and notable Malaysian Catholic Solemnities & Feasts.
 
@@ -172,28 +185,45 @@ export function getLiturgicalDayInfo(customIsoDate?: string): LiturgicalDayInfo 
   const weekdayCycle: LiturgicalDayInfo['weekdayCycle'] =
     liturgicalYearNum % 2 === 1 ? 'Year I' : 'Year II';
 
+  const dow = target.getUTCDay();
+  const dateDiffDays = (a: Date, b: Date): number =>
+    Math.round((a.getTime() - b.getTime()) / 86400000);
+  const lent1 = addDaysUtc(easter, -42);
+
   let season = 'Ordinary Time';
   let seasonBm = 'Masa Biasa';
   let color: LiturgicalColor = 'green';
-  let celebrationTitle = target.getUTCDay() === 0 ? 'Sunday in Ordinary Time' : 'Weekday in Ordinary Time';
-  let celebrationTitleBm = target.getUTCDay() === 0 ? 'Hari Minggu Biasa' : 'Hari Biasa';
-  let suggestedReadings = ['Psalm 23', 'John 15:9-12', 'Matthew 5:1-12'];
+  let celebrationTitle = dow === 0 ? 'Sunday in Ordinary Time' : 'Weekday in Ordinary Time';
+  let celebrationTitleBm = dow === 0 ? 'Hari Minggu Biasa' : 'Hari Biasa';
+  let suggestedReadings: string[];
 
-  // Determine Season & Major Feasts
+  // Determine Season & Dynamic Daily Readings
   if (target >= advent1 && target < christmas) {
     season = 'Advent';
     seasonBm = 'Masa Adven';
-    const adventWeek = Math.floor((target.getTime() - advent1.getTime()) / (7 * 86400000)) + 1;
-    color = adventWeek === 3 && target.getUTCDay() === 0 ? 'rose' : 'purple';
+    const adventWeek = Math.floor(dateDiffDays(target, advent1) / 7) + 1;
+    color = adventWeek === 3 && dow === 0 ? 'rose' : 'purple';
     celebrationTitle =
-      target.getUTCDay() === 0
+      dow === 0
         ? `${adventWeek}${adventWeek === 1 ? 'st' : adventWeek === 2 ? 'nd' : adventWeek === 3 ? 'rd' : 'th'} Sunday of Advent`
         : `Advent Weekday (Week ${adventWeek})`;
     celebrationTitleBm =
-      target.getUTCDay() === 0
+      dow === 0
         ? `Hari Minggu Adven ke-${adventWeek}`
         : `Hari Biasa Masa Adven (Minggu ${adventWeek})`;
-    suggestedReadings = ['Isaiah 40:1-5', 'Luke 1:26-38', 'Psalm 25'];
+
+    if (dow === 0) {
+      suggestedReadings =
+        ADVENT_SUNDAY_READINGS[adventWeek]?.[sundayCycle] ??
+        ADVENT_SUNDAY_READINGS[1][sundayCycle];
+    } else if (m === 12 && d >= 17 && d <= 24) {
+      suggestedReadings = LATE_ADVENT_READINGS[d];
+    } else {
+      suggestedReadings =
+        ADVENT_WEEKDAY_READINGS[adventWeek]?.[dow] ??
+        ADVENT_WEEKDAY_READINGS[3][dow] ??
+        ['Isaiah 40:1-5', 'Psalm 25', 'Luke 1:26-38'];
+    }
   } else if (target >= christmas || target <= baptismOfLord) {
     season = 'Christmas Time';
     seasonBm = 'Masa Natal';
@@ -206,9 +236,29 @@ export function getLiturgicalDayInfo(customIsoDate?: string): LiturgicalDayInfo 
     seasonBm = 'Masa Prapaskah';
     const lentSunday4 = addDaysUtc(easter, -21);
     color = sameUtcDay(target, lentSunday4) ? 'rose' : 'purple';
-    celebrationTitle = target.getUTCDay() === 0 ? 'Sunday of Lent' : 'Lenten Weekday';
-    celebrationTitleBm = target.getUTCDay() === 0 ? 'Hari Minggu Prapaskah' : 'Hari Biasa Prapaskah';
-    suggestedReadings = ['Psalm 51', 'John 3:16-18', 'Joel 2:12-13'];
+    const lentWeek = target < lent1 ? 0 : Math.floor(dateDiffDays(target, lent1) / 7) + 1;
+    celebrationTitle =
+      dow === 0
+        ? `${lentWeek}${lentWeek === 1 ? 'st' : lentWeek === 2 ? 'nd' : lentWeek === 3 ? 'rd' : 'th'} Sunday of Lent`
+        : lentWeek === 6
+        ? 'Holy Week Weekday'
+        : lentWeek === 0
+        ? 'Day after Ash Wednesday'
+        : `Lenten Weekday (Week ${lentWeek})`;
+    celebrationTitleBm =
+      dow === 0
+        ? `Hari Minggu Prapaskah ke-${lentWeek}`
+        : lentWeek === 6
+        ? 'Hari Pekan Suci'
+        : `Hari Biasa Prapaskah (Minggu ${Math.max(1, lentWeek)})`;
+
+    if (dow === 0) {
+      suggestedReadings =
+        LENT_SUNDAY_READINGS[lentWeek]?.[sundayCycle] ?? LENT_SUNDAY_READINGS[1][sundayCycle];
+    } else {
+      suggestedReadings =
+        LENT_WEEKDAY_READINGS[lentWeek]?.[dow] ?? ['Psalm 51', 'Joel 2:12-13', 'John 3:16-18'];
+    }
   } else if (target >= holyThursday && target <= easter) {
     season = 'Sacred Paschal Triduum';
     seasonBm = 'Trihari Suci Paskah';
@@ -220,9 +270,64 @@ export function getLiturgicalDayInfo(customIsoDate?: string): LiturgicalDayInfo 
     season = 'Easter Time';
     seasonBm = 'Masa Paskah';
     color = sameUtcDay(target, pentecost) ? 'red' : 'white';
-    celebrationTitle = target.getUTCDay() === 0 ? 'Sunday of Easter' : 'Easter Weekday';
-    celebrationTitleBm = target.getUTCDay() === 0 ? 'Hari Minggu Paskah' : 'Hari Biasa Paskah';
-    suggestedReadings = ['Acts 2:1-11', 'John 20:19-23', 'Psalm 118'];
+    const easterWeek = Math.floor(dateDiffDays(target, easter) / 7) + 1;
+    celebrationTitle =
+      dow === 0
+        ? easterWeek === 7
+          ? 'The Ascension of the Lord (7th Sunday of Easter)'
+          : `${easterWeek}th Sunday of Easter`.replace('2th', '2nd').replace('3th', '3rd')
+        : easterWeek === 1
+        ? 'Easter Octave Weekday'
+        : `Easter Weekday (Week ${easterWeek})`;
+    celebrationTitleBm =
+      dow === 0
+        ? easterWeek === 7
+          ? 'Hari Raya Kenaikan Tuhan'
+          : `Hari Minggu Paskah ke-${easterWeek}`
+        : `Hari Biasa Masa Paskah (Minggu ${easterWeek})`;
+
+    if (dow === 0) {
+      suggestedReadings =
+        EASTER_SUNDAY_READINGS[easterWeek]?.[sundayCycle] ??
+        EASTER_SUNDAY_READINGS[2][sundayCycle];
+    } else {
+      suggestedReadings =
+        EASTER_WEEKDAY_READINGS[easterWeek]?.[dow] ??
+        ['Acts 2:1-11', 'Psalm 118', 'John 20:19-23'];
+    }
+  } else {
+    const ordinaryWeek =
+      target < ashWednesday
+        ? Math.max(1, Math.floor(dateDiffDays(target, baptismOfLord) / 7) + 1)
+        : Math.max(
+            2,
+            Math.min(34, 34 - Math.ceil(Math.max(0, dateDiffDays(christTheKing, target)) / 7))
+          );
+
+    if (dow === 0) {
+      celebrationTitle = `${ordinaryWeek}${
+        ordinaryWeek % 10 === 1 && ordinaryWeek !== 11
+          ? 'st'
+          : ordinaryWeek % 10 === 2 && ordinaryWeek !== 12
+          ? 'nd'
+          : ordinaryWeek % 10 === 3 && ordinaryWeek !== 13
+          ? 'rd'
+          : 'th'
+      } Sunday in Ordinary Time`;
+      celebrationTitleBm = `Hari Minggu Biasa ke-${ordinaryWeek}`;
+      suggestedReadings =
+        ORDINARY_SUNDAY_READINGS[sundayCycle][ordinaryWeek] ??
+        ['Psalm 23', 'John 15:9-12', 'Matthew 5:1-12'];
+    } else {
+      celebrationTitle = `Weekday in Ordinary Time (Week ${ordinaryWeek})`;
+      celebrationTitleBm = `Hari Biasa Pekan Biasa ke-${ordinaryWeek}`;
+      const dayIndex = (ordinaryWeek - 1) * 6 + (dow - 1);
+      const firstPool = ORDINARY_WEEKDAY_FIRST_READINGS[weekdayCycle];
+      const first = firstPool[dayIndex % firstPool.length];
+      const psalm = ORDINARY_WEEKDAY_PSALMS[dayIndex % ORDINARY_WEEKDAY_PSALMS.length];
+      const gospel = ORDINARY_WEEKDAY_GOSPELS[dayIndex % ORDINARY_WEEKDAY_GOSPELS.length];
+      suggestedReadings = [first, psalm, gospel];
+    }
   }
 
   // Specific high-priority Solemnities & Malaysian Observances
