@@ -374,9 +374,15 @@ export const BiblePanel: React.FC<BiblePanelProps> = ({
                 <span className="font-medium">{liturgical.malaysiaDateStr}</span>
               </p>
               <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
-                <span className="text-[11px] font-semibold text-slate-500">Source:</span>
+                <span className="text-[11px] font-semibold text-slate-500">Lectionary:</span>
                 <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-900 border border-amber-200">
-                  Universalis (Calendar: Asia - Malaysia)
+                  Universalis (UK, CDN, AU) \u2014 Jerusalem Bible / Grail Psalms
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                <span className="text-[11px] font-semibold text-slate-500">Calendar:</span>
+                <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-sky-50 text-sky-900 border border-sky-200">
+                  Asia-Malaysia (UTC+8)
                 </span>
               </div>
               <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
