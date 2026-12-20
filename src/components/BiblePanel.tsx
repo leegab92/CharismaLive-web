@@ -352,6 +352,16 @@ export const BiblePanel: React.FC<BiblePanelProps> = ({
 
   return (
     <div className="flex flex-col gap-3 h-full">
+      <div className="flex items-center justify-end">
+        <a
+          href="https://universalis.com/asia.malaysia/today.htm"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex items-center gap-1.5 rounded-md border border-amber-500/40 bg-amber-50 px-3 py-1.5 text-xs font-medium text-amber-800 hover:bg-amber-100"
+        >
+          Universalis Readings ↗
+        </a>
+      </div>
       {/* Malaysia Catholic Liturgical Calendar Banner */}
       <div className="bg-gradient-to-r from-amber-50 via-white to-sky-50 border border-amber-200 rounded-2xl p-3.5 shadow-xs">
         <div className="flex flex-wrap items-center justify-between gap-3">
