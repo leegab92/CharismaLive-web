@@ -1,4 +1,4 @@
-export type ScreenMode = 'presenter' | 'congregation' | 'musician';
+export type ScreenMode = 'presenter' | 'congregation' | 'musician' | 'projector';
 
 export type ToggleMode = 'live' | 'pause' | 'blank' | 'theme';
 
