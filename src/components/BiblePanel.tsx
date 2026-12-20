@@ -129,7 +129,8 @@ export const BiblePanel: React.FC<BiblePanelProps> = ({
   // Load full chapter verses whenever book, chapter, or edits change
   useEffect(() => {
     let cancelled = false;
-    fetchChapterVerses(selectedBook, selectedChapter, editsMap).then((list) => {
+    const translation = langMode === 'en' ? 'NABRE' : langMode === 'id' ? 'TB' : 'NABRE';
+    fetchChapterVerses(selectedBook, selectedChapter, editsMap, translation).then((list) => {
       if (cancelled) return;
       const importedMap = new Map<number, BibleVerseEntry>();
       for (const imp of customImportedVerses) {
@@ -147,7 +148,7 @@ export const BiblePanel: React.FC<BiblePanelProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [selectedBook, selectedChapter, editsMap, customImportedVerses]);
+  }, [selectedBook, selectedChapter, editsMap, customImportedVerses, langMode]);
 
   const verseToSlide = (v: BibleVerseEntry): SlidePayload => {
     const book = CATHOLIC_BIBLE_BOOKS.find((b) => b.id === v.bookId);
@@ -213,7 +214,8 @@ export const BiblePanel: React.FC<BiblePanelProps> = ({
 
       // Immediately fetch & preview first matching verse
       setSearchingOnline(true);
-      const list = await fetchChapterVerses(targetBook, targetChap, editsMap);
+      const translation = langMode === 'en' ? 'NABRE' : langMode === 'id' ? 'TB' : 'NABRE';
+      const list = await fetchChapterVerses(targetBook, targetChap, editsMap, translation);
       setChapterVerses(list);
       setLoadedChapterKey(`${targetBook.id}:${targetChap}`);
       setSearchingOnline(false);
@@ -419,6 +421,16 @@ export const BiblePanel: React.FC<BiblePanelProps> = ({
                   >
                     View on Universalis
                   </a>
+                   <a
+                     href="https://universalis.com/asia.malaysia/mass.htm"
+                     target="_blank"
+                     rel="noopener noreferrer"
+                     className="px-2 py-0.5 rounded-md bg-white border border-sky-300 hover:border-sky-500 text-[11px] font-semibold text-sky-700 cursor-pointer hover:underline"
+                     title="Open Universalis Mass readings (Asia-Malaysia)"
+                   >
+                     Universalis Asia-Malaysia
+                   </a>
+
                 )}
               </div>
               {universalisError && (

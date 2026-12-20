@@ -2,7 +2,7 @@ import { CATHOLIC_BIBLE_BOOKS, STARTER_BIBLE_VERSES } from '../data/catholicBibl
 import type { BibleBookMeta, BibleVerseEntry } from '../types/worship';
 import { loadJsonStore, saveJsonStore } from './storage';
 
-const CHAPTER_CACHE_PREFIX = 'bible_ch_v1_';
+const CHAPTER_CACHE_PREFIX = 'bible_ch_v2_';
 const BIBLE_EDITS_KEY = 'bible_edits_v1';
 const OFFLINE_INDEX_KEY = 'bible_offline_downloaded_v1';
 
@@ -45,21 +45,22 @@ export async function isFullBibleDownloaded(): Promise<boolean> {
 export async function fetchChapterVerses(
   book: BibleBookMeta,
   chapter: number,
-  editsMap: Record<string, BibleVerseEntry>
+  editsMap: Record<string, BibleVerseEntry>,
+  translation: string = 'NABRE'
 ): Promise<BibleVerseEntry[]> {
-  const cacheKey = `${CHAPTER_CACHE_PREFIX}${book.id}_${chapter}`;
+  const cacheKey = `${CHAPTER_CACHE_PREFIX}${translation}_${book.id}_${chapter}`;
   let baseVerses = await loadJsonStore<BibleVerseEntry[]>(cacheKey);
 
   if (!baseVerses || baseVerses.length === 0) {
-    // Try fetching English Catholic (NABRE - all 73 books) and Bahasa Indonesia (TB - 66 books)
-    const nabreUrl = `https://bolls.life/get-text/NABRE/${book.bollsBookId}/${chapter}/`;
+    // Fetch selected English translation (e.g., NABRE, NJB) and Bahasa Indonesia (TB)
+    const enUrl = `https://bolls.life/get-text/${translation}/${book.bollsBookId}/${chapter}/`;
     const tbUrl =
       book.bollsBookId <= 66
         ? `https://bolls.life/get-text/TB/${book.bollsBookId}/${chapter}/`
         : null;
 
     const [enRes, idRes] = await Promise.allSettled([
-      fetch(nabreUrl).then((r) => (r.ok ? (r.json() as Promise<BollsVerseRaw[]>) : [])),
+      fetch(enUrl).then((r) => (r.ok ? (r.json() as Promise<BollsVerseRaw[]>) : [])),
       tbUrl
         ? fetch(tbUrl).then((r) => (r.ok ? (r.json() as Promise<BollsVerseRaw[]>) : []))
         : Promise.resolve([] as BollsVerseRaw[]),
@@ -219,7 +220,9 @@ export async function downloadFullBibleOffline(
       }))
       .sort((a, b) => a.verse - b.verse);
     totalVerses += list.length;
-    await saveJsonStore(`${CHAPTER_CACHE_PREFIX}${k}`, list);
+    // Save with both NABRE and TB prefixes so both translation lookups hit the offline cache
+    await saveJsonStore(`${CHAPTER_CACHE_PREFIX}NABRE_${k}`, list);
+    await saveJsonStore(`${CHAPTER_CACHE_PREFIX}TB_${k}`, list);
     savedCount++;
     if (savedCount % 100 === 0) {
       onProgress(`Cached ${savedCount}/${entries.length} chapters offline...`);
