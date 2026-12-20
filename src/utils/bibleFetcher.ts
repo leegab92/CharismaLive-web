@@ -52,8 +52,9 @@ export async function fetchChapterVerses(
   let baseVerses = await loadJsonStore<BibleVerseEntry[]>(cacheKey);
 
   if (!baseVerses || baseVerses.length === 0) {
-    // Fetch selected English translation (e.g., NABRE, NJB) and Bahasa Indonesia (TB)
-    const enUrl = `https://bolls.life/get-text/${translation}/${book.bollsBookId}/${chapter}/`;
+    // Always fetch NABRE for English and TB for Bahasa Indonesia;
+    // the translation param only controls the cache key so offline lookups match.
+    const enUrl = `https://bolls.life/get-text/NABRE/${book.bollsBookId}/${chapter}/`;
     const tbUrl =
       book.bollsBookId <= 66
         ? `https://bolls.life/get-text/TB/${book.bollsBookId}/${chapter}/`

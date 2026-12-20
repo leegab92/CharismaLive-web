@@ -421,15 +421,15 @@ export const BiblePanel: React.FC<BiblePanelProps> = ({
                   >
                     View on Universalis
                   </a>
-                   <a
-                     href="https://universalis.com/asia.malaysia/mass.htm"
-                     target="_blank"
-                     rel="noopener noreferrer"
-                     className="px-2 py-0.5 rounded-md bg-white border border-sky-300 hover:border-sky-500 text-[11px] font-semibold text-sky-700 cursor-pointer hover:underline"
-                     title="Open Universalis Mass readings (Asia-Malaysia)"
-                   >
-                     Universalis Asia-Malaysia
-                   </a>
+                  <a
+                    href="https://universalis.com/asia.malaysia/mass.htm"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="px-2 py-0.5 rounded-md bg-white border border-sky-300 hover:border-sky-500 text-[11px] font-semibold text-sky-700 cursor-pointer hover:underline"
+                    title="Open Universalis Mass readings (Asia-Malaysia)"
+                  >
+                    Universalis Asia-Malaysia
+                  </a>
 
                 )}
               </div>
