@@ -34,7 +34,12 @@ import {
   searchBibleOnlineKeywords,
 } from '../utils/bibleFetcher';
 import { getLiturgicalDayInfo } from '../utils/liturgicalCalendar';
-import { fetchUniversalisForLiturgicalDay, getUniversalisUrl } from '../utils/universalis';
+import {
+  fetchUniversalisForLiturgicalDay,
+  getUniversalisUrl,
+  fetchUniversalisReadingByCitation,
+  isScriptureCitation,
+} from '../utils/universalis';
 
 interface BiblePanelProps {
   customImportedVerses: BibleVerseEntry[];

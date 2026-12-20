@@ -37,7 +37,6 @@ const ALPHABET_RANGES = [
   'U-V',
   'W-X',
   'Y-Z',
-  '#',
 ];
 
 const CATEGORIES: SongCategory[] = [
@@ -73,12 +72,8 @@ export const SongLibraryPanel: React.FC<SongLibraryPanelProps> = ({
       const firstChar = trimmedTitle.charAt(0).toUpperCase();
 
       if (alphabetFilter !== 'All') {
-        if (alphabetFilter === '#') {
-          if (/^[A-Z]$/.test(firstChar)) return false;
-        } else {
-          const [startChar, endChar] = alphabetFilter.split('-');
-          if (firstChar < startChar || firstChar > endChar) return false;
-        }
+        const [startChar, endChar] = alphabetFilter.split('-');
+        if (firstChar < startChar || firstChar > endChar) return false;
       }
 
       if (!q) return true;

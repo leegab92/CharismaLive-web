@@ -133,3 +133,36 @@ export async function fetchUniversalisForLiturgicalDay(
     };
   }
 }
+
+/**
+ * Fetches a specific Universalis reading by citation for a given date.
+ * Returns the reading text if found, null otherwise.
+ */
+export async function fetchUniversalisReadingByCitation(
+  isoDate: string,
+  citation: string,
+  calendar: string = 'asia.malaysia'
+): Promise<UniversalisReading | null> {
+  try {
+    const massData = await fetchUniversalisMass(isoDate, calendar);
+    // Normalize citation for comparison (remove extra spaces, standardize format)
+    const normalizedCitation = citation.trim().replace(/\s+/g, ' ');
+    const reading = massData.readings.find(
+      (r) => r.citation.trim().replace(/\s+/g, ' ') === normalizedCitation
+    );
+    return reading ?? null;
+  } catch (error) {
+    console.warn('Universalis reading fetch failed:', error);
+    return null;
+  }
+}
+
+/**
+ * Checks if a query string looks like a scripture citation that Universalis might have.
+ */
+export function isScriptureCitation(query: string): boolean {
+  // Matches patterns like "Isaiah 40:1-5", "Psalm 23", "John 3:16", "Romans 8:28-30"
+  const citationPattern =
+    /^(?:[1-3]\s+)?[A-Za-z]+\.?\s+\d+(?::\d+(?:-\d+)?)?(?:\s*,\s*\d+(?::\d+(?:-\d+)?)?)*$/;
+  return citationPattern.test(query.trim());
+}
