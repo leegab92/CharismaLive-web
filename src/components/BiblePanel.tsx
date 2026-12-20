@@ -36,7 +36,6 @@ import {
 } from '../utils/bibleFetcher';
 import { getLiturgicalDayInfo } from '../utils/liturgicalCalendar';
 import {
-  fetchUniversalisForLiturgicalDay,
   getUniversalisUrl,
 } from '../utils/universalis';
 
