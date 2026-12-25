@@ -36,7 +36,7 @@ import {
 } from '../utils/bibleFetcher';
 import { getLiturgicalDayInfo } from '../utils/liturgicalCalendar';
 import {
-  // const callbackName = ...
+  fetchUniversalisForLiturgicalDay,
   getUniversalisUrl,
 } from '../utils/universalis';
 
@@ -75,30 +75,42 @@ export const BiblePanel: React.FC<BiblePanelProps> = ({
   const [downloadingOffline, setDownloadingOffline] = useState(false);
   const [editingVerse, setEditingVerse] = useState<BibleVerseEntry | null>(null);
 
-  // Universalis Mass readings
+  // Universalis Mass readings (citations & date heading only under asia.malaysia)
   const [universalisCitations, setUniversalisCitations] = useState<string[]>([]);
-  const [universalisUrl, setUniversalisUrl] = useState<string>('');
+  const [universalisTitle, setUniversalisTitle] = useState<string>('');
+  const [universalisDateLabel, setUniversalisDateLabel] = useState<string>('');
+  const [universalisUrl, setUniversalisUrl] = useState<string>(
+    'https://universalis.com/asia.malaysia/mass.htm'
+  );
   const [universalisLoading, setUniversalisLoading] = useState(false);
   const [universalisError, setUniversalisError] = useState<string | null>(null);
 
-  // Fetch Universalis data when calendar date changes
+  const activeTranslation = langMode === 'id' ? 'TB' : 'NABRE';
+
+  // Fetch Universalis citations & date heading when calendar date changes
   useEffect(() => {
     let cancelled = false;
     setUniversalisLoading(true);
     setUniversalisError(null);
 
-    fetchUniversalisForLiturgicalDay(liturgical)
-      .then(({ citations, universalisUrl }) => {
+    fetchUniversalisForLiturgicalDay(liturgical, 'asia.malaysia')
+      .then(({ massData, citations, universalisUrl: nextUrl }) => {
         if (!cancelled) {
-          setUniversalisCitations(citations);
-          setUniversalisUrl(universalisUrl);
+          setUniversalisCitations(
+            citations.length > 0 ? citations : liturgical.suggestedReadings
+          );
+          setUniversalisTitle(massData?.title ?? '');
+          setUniversalisDateLabel(massData?.date ?? '');
+          setUniversalisUrl(nextUrl || 'https://universalis.com/asia.malaysia/mass.htm');
         }
       })
       .catch((err) => {
         if (!cancelled) {
-          setUniversalisError(err.message);
+          setUniversalisError(err instanceof Error ? err.message : String(err));
           setUniversalisCitations(liturgical.suggestedReadings);
-          setUniversalisUrl(getUniversalisUrl(liturgical.isoDate));
+          setUniversalisTitle('');
+          setUniversalisDateLabel('');
+          setUniversalisUrl(getUniversalisUrl(liturgical.isoDate, 'asia.malaysia'));
         }
       })
       .finally(() => {
@@ -112,7 +124,7 @@ export const BiblePanel: React.FC<BiblePanelProps> = ({
 
   const selectedBook =
     CATHOLIC_BIBLE_BOOKS.find((b) => b.id === selectedBookId) ?? CATHOLIC_BIBLE_BOOKS[0];
-  const currentChapterKey = `${selectedBook.id}:${selectedChapter}`;
+  const currentChapterKey = `${activeTranslation}:${selectedBook.id}:${selectedChapter}`;
   const loadingVerses =
     searchingOnline || (keywordResults === null && loadedChapterKey !== currentChapterKey);
 
@@ -125,11 +137,10 @@ export const BiblePanel: React.FC<BiblePanelProps> = ({
     })();
   }, []);
 
-  // Load full chapter verses whenever book, chapter, or edits change
+  // Load full chapter verses whenever book, chapter, translation, or edits change
   useEffect(() => {
     let cancelled = false;
-    const translation = langMode === 'en' ? 'NABRE' : langMode === 'id' ? 'TB' : 'NABRE';
-    fetchChapterVerses(selectedBook, selectedChapter, editsMap, translation).then((list) => {
+    fetchChapterVerses(selectedBook, selectedChapter, editsMap, activeTranslation).then((list) => {
       if (cancelled) return;
       const importedMap = new Map<number, BibleVerseEntry>();
       for (const imp of customImportedVerses) {
@@ -142,12 +153,12 @@ export const BiblePanel: React.FC<BiblePanelProps> = ({
         return editsMap[editKey] ?? importedMap.get(v.verse) ?? v;
       });
       setChapterVerses(merged);
-      setLoadedChapterKey(`${selectedBook.id}:${selectedChapter}`);
+      setLoadedChapterKey(`${activeTranslation}:${selectedBook.id}:${selectedChapter}`);
     });
     return () => {
       cancelled = true;
     };
-  }, [selectedBook, selectedChapter, editsMap, customImportedVerses, langMode]);
+  }, [selectedBook, selectedChapter, editsMap, customImportedVerses, activeTranslation]);
 
   const verseToSlide = (v: BibleVerseEntry): SlidePayload => {
     const book = CATHOLIC_BIBLE_BOOKS.find((b) => b.id === v.bookId);
@@ -213,10 +224,9 @@ export const BiblePanel: React.FC<BiblePanelProps> = ({
 
       // Immediately fetch & preview first matching verse
       setSearchingOnline(true);
-      const translation = langMode === 'en' ? 'NABRE' : langMode === 'id' ? 'TB' : 'NABRE';
-      const list = await fetchChapterVerses(targetBook, targetChap, editsMap, translation);
+      const list = await fetchChapterVerses(targetBook, targetChap, editsMap, activeTranslation);
       setChapterVerses(list);
-      setLoadedChapterKey(`${targetBook.id}:${targetChap}`);
+      setLoadedChapterKey(`${activeTranslation}:${targetBook.id}:${targetChap}`);
       setSearchingOnline(false);
       const firstMatch = parsed.verseStart
         ? list.find((v) => v.verse >= parsed.verseStart!)
@@ -229,7 +239,7 @@ export const BiblePanel: React.FC<BiblePanelProps> = ({
 
     // Keyword / phrase search across English & Bahasa Indonesia verses
     setSearchingOnline(true);
-    const hits = await searchBibleOnlineKeywords(raw, editsMap);
+    const hits = await searchBibleOnlineKeywords(raw, editsMap, activeTranslation);
     setKeywordResults(hits);
     setSearchingOnline(false);
     if (hits.length > 0) {
@@ -352,16 +362,6 @@ export const BiblePanel: React.FC<BiblePanelProps> = ({
 
   return (
     <div className="flex flex-col gap-3 h-full">
-      <div className="flex items-center justify-end">
-        <a
-          href="https://universalis.com/asia.malaysia/today.htm"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex items-center gap-1.5 rounded-md border border-amber-500/40 bg-amber-50 px-3 py-1.5 text-xs font-medium text-amber-800 hover:bg-amber-100"
-        >
-          Universalis Readings ↗
-        </a>
-      </div>
       {/* Malaysia Catholic Liturgical Calendar Banner */}
       <div className="bg-gradient-to-r from-amber-50 via-white to-sky-50 border border-amber-200 rounded-2xl p-3.5 shadow-xs">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -372,7 +372,7 @@ export const BiblePanel: React.FC<BiblePanelProps> = ({
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-bold text-sm text-slate-900">
-                  {liturgical.celebrationTitle}
+                  {universalisTitle || liturgical.celebrationTitle}
                 </span>
                 <span
                   className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
@@ -387,18 +387,34 @@ export const BiblePanel: React.FC<BiblePanelProps> = ({
               </div>
               <p className="text-xs text-slate-600 mt-0.5">
                 {liturgical.celebrationTitleBm} • {liturgical.season} ({liturgical.seasonBm}) •{' '}
-                <span className="font-medium">{liturgical.malaysiaDateStr}</span>
+                <span className="font-medium">
+                  {universalisDateLabel || liturgical.malaysiaDateStr}
+                </span>
               </p>
               <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
                 <span className="text-[11px] font-semibold text-slate-500">Lectionary:</span>
                 <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-900 border border-amber-200">
-                  Universalis (Asia‑Malaysia) — citations &amp; Mass headings only
+                  Universalis (Asia-Malaysia) — citations &amp; date heading only
                 </span>
+                <a
+                  href={universalisUrl || 'https://universalis.com/asia.malaysia/mass.htm'}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white border border-sky-300 hover:border-sky-500 text-[11px] font-semibold text-sky-700 hover:underline"
+                  title="Open exact Jerusalem Bible Mass readings on Universalis (Asia-Malaysia)"
+                >
+                  <ExternalLink className="w-3 h-3" />
+                  Open in Universalis
+                </a>
               </div>
               <div className="flex flex-wrap items-center gap-1.5 mt-1">
                 <span className="text-[11px] font-semibold text-slate-500">Calendar:</span>
                 <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-sky-50 text-sky-900 border border-sky-200">
                   Asia-Malaysia (UTC+8)
+                </span>
+                <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-stone-100 text-slate-700 border border-stone-200">
+                  Active text: {activeTranslation}
+                  {langMode === 'bilingual' ? ' + TB' : ''}
                 </span>
               </div>
               <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
@@ -419,43 +435,6 @@ export const BiblePanel: React.FC<BiblePanelProps> = ({
                 ))}
                 {universalisLoading && (
                   <span className="px-2 py-0.5 rounded-md bg-stone-100 text-stone-500 text-[11px] animate-pulse">Loading…</span>
-                )}
-                {universalisUrl && !universalisLoading && (
-                  <>
-                    <a
-                      href={universalisUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="px-2 py-0.5 rounded-md bg-white border border-sky-300 hover:border-sky-500 text-[11px] font-semibold text-sky-700 cursor-pointer hover:underline"
-                      title="Open Universalis Mass readings for this date"
-                    >
-                      View on Universalis
-                    </a>
-                    <a
-                      href="https://universalis.com/asia.malaysia/mass.htm"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="px-2 py-0.5 rounded-md bg-white border border-sky-300 hover:border-sky-500 text-[11px] font-semibold text-sky-700 cursor-pointer hover:underline"
-                      title="Open Universalis Mass readings (Asia-Malaysia)"
-                    >
-                      Universalis Asia-Malaysia
-                    </a>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        window.open(
-                          'https://universalis.com/asia.malaysia/today.htm',
-                          '_blank',
-                          'noopener,noreferrer'
-                        )
-                      }
-                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white border border-sky-300 hover:border-sky-500 text-[11px] font-semibold text-sky-700 cursor-pointer hover:underline"
-                      title="Open Universalis Readings for today"
-                    >
-                      <ExternalLink className="w-3 h-3" />
-                      Universalis Readings
-                    </button>
-                  </>
                 )}
               </div>
               {universalisError && (

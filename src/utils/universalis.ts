@@ -37,14 +37,29 @@ export function fetchUniversalisMass(
 
   return new Promise((resolve, reject) => {
     const callbackName = `universalis_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
+    const win = window as unknown as Record<string, unknown>;
+    let timeoutId: ReturnType<typeof setTimeout> | undefined;
 
-    window.universalisCallback = (data: UniversalisMassData) => {
+    function cleanup() {
+      if (timeoutId !== undefined) {
+        clearTimeout(timeoutId);
+        timeoutId = undefined;
+      }
+      if (win[callbackName]) {
+        delete win[callbackName];
+      }
+      if (script.parentNode) {
+        script.parentNode.removeChild(script);
+      }
+    }
+
+    win[callbackName] = (data: UniversalisMassData) => {
       cleanup();
       resolve(data);
     };
 
     const script = document.createElement('script');
-    script.src = `${url}?callback=window.universalisCallback`;
+    script.src = `${url}?callback=${callbackName}`;
     script.async = true;
     script.onerror = () => {
       cleanup();
@@ -53,17 +68,8 @@ export function fetchUniversalisMass(
 
     document.head.appendChild(script);
 
-    function cleanup() {
-      if (window.universalisCallback) {
-        delete window.universalisCallback;
-      }
-      if (script.parentNode) {
-        script.parentNode.removeChild(script);
-      }
-    }
-
     // Timeout after 15 seconds
-    setTimeout(() => {
+    timeoutId = setTimeout(() => {
       cleanup();
       reject(new Error(`Universalis request timeout for ${isoDate}`));
     }, 15000);
