@@ -148,7 +148,12 @@ export const PresenterConsole: React.FC = () => {
       }
       const savedDecks = await loadJsonStore<PptxDeck[]>('pptx_decks_v1');
       if (savedDecks && savedDecks.length > 0) {
-        setPptxDecks(savedDecks);
+        setPptxDecks(
+          savedDecks.map((d) => ({
+            ...d,
+            passthroughMode: d.passthroughMode ?? 'convert',
+          }))
+        );
       }
       const savedMediaMeta = loadLocalJson<MediaAsset[]>('sp_media_meta_v1', []);
       if (savedMediaMeta.length > 0) {

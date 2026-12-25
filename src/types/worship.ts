@@ -139,11 +139,19 @@ export interface PptxSlide {
   textColor?: string;
 }
 
+export type PptxMode = 'convert' | 'passthrough';
+
 export interface PptxDeck {
   id: string;
   fileName: string;
   uploadedAt: string;
   slides: PptxSlide[];
+  /** How this deck should be handled for projection. */
+  passthroughMode: PptxMode;
+  /** IndexedDB blob key for the original .pptx or .pdf file (passthrough mode only). */
+  blobKey?: string;
+  /** Original MIME type of the uploaded file (e.g. 'application/pdf'). */
+  mimeType?: string;
 }
 
 export interface MediaAsset {

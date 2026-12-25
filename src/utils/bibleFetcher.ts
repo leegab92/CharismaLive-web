@@ -52,9 +52,8 @@ export async function fetchChapterVerses(
   let baseVerses = await loadJsonStore<BibleVerseEntry[]>(cacheKey);
 
   if (!baseVerses || baseVerses.length === 0) {
-    // Always fetch NABRE for English and TB for Bahasa Indonesia;
-    // the translation param only controls the cache key so offline lookups match.
-    const enUrl = `https://bolls.life/get-text/NABRE/${book.bollsBookId}/${chapter}/`;
+    const enTranslation = translation && translation !== 'TB' ? translation : 'NABRE';
+    const enUrl = `https://bolls.life/get-text/${encodeURIComponent(enTranslation)}/${book.bollsBookId}/${chapter}/`;
     const tbUrl =
       book.bollsBookId <= 66
         ? `https://bolls.life/get-text/TB/${book.bollsBookId}/${chapter}/`
@@ -102,11 +101,14 @@ export async function fetchChapterVerses(
           bookId: book.id,
           chapter,
           verse: vNum,
-          textEn: enByVerse.get(vNum) || starter?.textEn || '',
+          textEn:
+            enByVerse.get(vNum) ||
+            starter?.textEn ||
+            '(English fallback unavailable — click Edit to add text)',
           textId:
             idByVerse.get(vNum) ||
             starter?.textId ||
-            '(Belum tersedia otomatis — klik Edit untuk menambah teks Bahasa Indonesia)',
+            '(Bahasa ID fallback: belum tersedia otomatis — klik Edit untuk menambah teks)',
         };
       });
       await saveJsonStore(cacheKey, baseVerses);
@@ -237,7 +239,8 @@ export async function downloadFullBibleOffline(
 
 export async function searchBibleOnlineKeywords(
   keyword: string,
-  editsMap: Record<string, BibleVerseEntry>
+  editsMap: Record<string, BibleVerseEntry>,
+  translation: string = 'NABRE'
 ): Promise<BibleVerseEntry[]> {
   const q = keyword.trim();
   if (!q) return [];
@@ -247,10 +250,11 @@ export async function searchBibleOnlineKeywords(
     bookByBollsId.set(b.bollsBookId, b);
   }
 
+  const enTranslation = translation && translation !== 'TB' ? translation : 'NABRE';
   const [enRes, idRes] = await Promise.allSettled([
-    fetch(`https://bolls.life/v2/find/NABRE?search=${encodeURIComponent(q)}&limit=30`).then((r) =>
-      r.ok ? (r.json() as Promise<{ results: BollsVerseRaw[] }>) : { results: [] }
-    ),
+    fetch(
+      `https://bolls.life/v2/find/${encodeURIComponent(enTranslation)}?search=${encodeURIComponent(q)}&limit=30`
+    ).then((r) => (r.ok ? (r.json() as Promise<{ results: BollsVerseRaw[] }>) : { results: [] })),
     fetch(`https://bolls.life/v2/find/TB?search=${encodeURIComponent(q)}&limit=30`).then((r) =>
       r.ok ? (r.json() as Promise<{ results: BollsVerseRaw[] }>) : { results: [] }
     ),

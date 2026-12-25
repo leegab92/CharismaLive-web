@@ -299,6 +299,7 @@ export async function parsePptxFile(file: File): Promise<PptxDeck> {
     fileName: file.name,
     uploadedAt: new Date().toISOString(),
     slides,
+    passthroughMode: 'convert',
   };
 }
 
@@ -306,6 +307,7 @@ export const SAMPLE_TALK_DECK: PptxDeck = {
   id: 'sample-homily-deck',
   fileName: 'Sunday_Homily_Walk_in_Light.pptx (Sample)',
   uploadedAt: new Date().toISOString(),
+  passthroughMode: 'convert',
   slides: [
     {
       id: 'sample-s1',
