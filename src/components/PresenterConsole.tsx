@@ -15,7 +15,9 @@ import {
   HelpCircle,
   Image as ImageIcon,
   Info,
+  Layers,
   ListOrdered,
+  Lock,
   Monitor,
   Music,
   Music2,
@@ -26,6 +28,8 @@ import {
   Sliders,
   Sparkles,
   Trash2,
+  Tv,
+  Unlock,
   Upload,
   X,
 } from 'lucide-react';
@@ -52,6 +56,8 @@ import type {
   VideoPlaybackSync,
 } from '../types/worship';
 import { createScreenChannel } from '../utils/broadcast';
+import { useLiveSync } from '../hooks/useLiveSync';
+import type { LiveSlideState } from '../types/liveSync';
 import { getLiturgicalDayInfo, getMalaysiaDateParts } from '../utils/liturgicalCalendar';
 import {
   getBlobAsset,
@@ -133,6 +139,45 @@ export const PresenterConsole: React.FC = () => {
   const [showProjectorHelp, setShowProjectorHelp] = useState(false);
 
   const channelRef = useRef<ReturnType<typeof createScreenChannel> | null>(null);
+  const restoredSessionRef = useRef(false);
+
+  const {
+    liveState: syncedLiveState,
+    recoveredFromStorage,
+    broadcastState: broadcastLiveSyncState,
+    isLockOwner,
+    isLockedByOther,
+    claimLock,
+    releaseLock,
+  } = useLiveSync({ role: 'presenter' });
+
+  // Session Recovery: restore last live slide from localStorage on Presenter reload
+  useEffect(() => {
+    if (restoredSessionRef.current) return;
+    restoredSessionRef.current = true;
+    if (recoveredFromStorage && syncedLiveState.slideId && liveSlides.length === 0) {
+      const recoveredSlide: SlidePayload = {
+        id: syncedLiveState.slideId,
+        sourceType: syncedLiveState.sourceType ?? 'song',
+        title: syncedLiveState.title,
+        subtitle: syncedLiveState.sectionLabel || undefined,
+        mainText: syncedLiveState.lyrics,
+        secondaryText: syncedLiveState.secondaryText,
+        musicianMeta: {
+          musicalKey: syncedLiveState.musicalKey,
+          tempoBpm: syncedLiveState.tempoBpm,
+          chords: syncedLiveState.chords,
+          choirNotes: syncedLiveState.choirNotes,
+        },
+      };
+      setLiveSlides([recoveredSlide]);
+      setLiveIndex(0);
+      setToggleMode(syncedLiveState.toggleMode);
+      if (syncedLiveState.activeQueueLabel) {
+        setActiveQueueLabel(syncedLiveState.activeQueueLabel);
+      }
+    }
+  }, [recoveredFromStorage, syncedLiveState, liveSlides.length]);
 
   // Cleanup projector popup on unmount
   useEffect(() => {
@@ -246,6 +291,45 @@ export const PresenterConsole: React.FC = () => {
     return () => channel.close();
   }, [buildSnapshot]);
 
+  // Broadcast live slide updates to Stage View & Lower-Third via useLiveSync
+  useEffect(() => {
+    if (recoveredFromStorage && syncedLiveState.slideId && liveSlides.length === 0) {
+      return;
+    }
+    const nextState: LiveSlideState = {
+      slideId: currentLiveSlide?.id ?? null,
+      title: currentLiveSlide?.title ?? '',
+      sectionLabel: currentLiveSlide?.subtitle ?? '',
+      lyrics: currentLiveSlide?.mainText ?? '',
+      secondaryText: currentLiveSlide?.secondaryText,
+      chords: currentLiveSlide?.musicianMeta?.chords,
+      musicalKey: currentLiveSlide?.musicianMeta?.musicalKey,
+      tempoBpm: currentLiveSlide?.musicianMeta?.tempoBpm,
+      choirNotes:
+        currentLiveSlide?.musicianMeta?.choirNotes ??
+        currentLiveSlide?.musicianMeta?.speakerNotes,
+      nextTitle: nextLiveSlide?.title,
+      nextSectionLabel: nextLiveSlide?.subtitle,
+      nextLyrics: nextLiveSlide?.mainText,
+      nextChords: nextLiveSlide?.musicianMeta?.chords,
+      sourceType: currentLiveSlide?.sourceType,
+      toggleMode,
+      isBlank: toggleMode === 'blank' || toggleMode === 'theme' || !currentLiveSlide,
+      activeQueueLabel: activeQueueLabel || undefined,
+      updatedAt: Date.now(),
+    };
+    broadcastLiveSyncState(nextState);
+  }, [
+    currentLiveSlide,
+    nextLiveSlide,
+    toggleMode,
+    activeQueueLabel,
+    broadcastLiveSyncState,
+    recoveredFromStorage,
+    syncedLiveState.slideId,
+    liveSlides.length,
+  ]);
+
   // Clock & service timer ticks
   useEffect(() => {
     const id = setInterval(() => {
@@ -335,6 +419,11 @@ export const PresenterConsole: React.FC = () => {
   const openScreenWindow = (mode: 'congregation' | 'musician') => {
     const url = `${window.location.origin}${window.location.pathname}?screen=${mode}`;
     window.open(url, `charismalive_${mode}`, 'noopener,width=1280,height=720');
+  };
+
+  const openCompanionView = (view: 'stage' | 'lower-third') => {
+    const url = `${window.location.origin}${window.location.pathname}?view=${view}`;
+    window.open(url, `charismalive_${view}`, 'noopener,width=1280,height=720');
   };
 
   const handleProjectVideo = (sync: VideoPlaybackSync | null, assetName?: string) => {
@@ -454,17 +543,58 @@ export const PresenterConsole: React.FC = () => {
           {/* Multi-Screen Window Launchers */}
           <button
             onClick={() => openScreenWindow('congregation')}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold shadow-sm cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold shadow-sm cursor-pointer"
           >
             <Monitor className="w-4 h-4" />
             Congregation Screen
           </button>
           <button
             onClick={() => openScreenWindow('musician')}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold shadow-sm cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold shadow-sm cursor-pointer"
           >
             <Music className="w-4 h-4" />
-            Musician / Choir Screen
+            Musician / Choir
+          </button>
+          <button
+            onClick={() => openCompanionView('stage')}
+            className="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-amber-300 text-xs font-semibold shadow-sm cursor-pointer"
+            title="Open dark Stage Confidence Monitor (?view=stage)"
+          >
+            <Tv className="w-3.5 h-3.5" />
+            Stage View
+          </button>
+          <button
+            onClick={() => openCompanionView('lower-third')}
+            className="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-sm cursor-pointer"
+            title="Open transparent OBS/vMix Lower-Third Overlay (?view=lower-third)"
+          >
+            <Layers className="w-3.5 h-3.5" />
+            Lower-Third
+          </button>
+          <button
+            type="button"
+            onClick={() => (isLockOwner ? releaseLock() : claimLock())}
+            className={`inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl border text-xs font-semibold transition-colors cursor-pointer ${
+              isLockOwner
+                ? 'bg-emerald-50 border-emerald-300 text-emerald-800 hover:bg-emerald-100'
+                : isLockedByOther
+                  ? 'bg-rose-50 border-rose-300 text-rose-800 hover:bg-rose-100'
+                  : 'bg-stone-50 border-stone-200 text-slate-700 hover:bg-stone-100'
+            }`}
+            title={
+              isLockOwner
+                ? 'Operator Lock active on this tab — click to release'
+                : isLockedByOther
+                  ? 'Locked by another presenter tab — click to take over Operator Lock'
+                  : 'Click to claim Operator Lock for this tab'
+            }
+          >
+            {isLockOwner || isLockedByOther ? (
+              <Lock className="w-3.5 h-3.5" />
+            ) : (
+              <Unlock className="w-3.5 h-3.5" />
+            )}
+            {isLockOwner ? 'Lock: ON' : isLockedByOther ? 'Locked (Take)' : 'Lock: OFF'}
           </button>
 
           <button
