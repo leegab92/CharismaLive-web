@@ -34,7 +34,7 @@ import {
   saveBibleVerseEdit,
   searchBibleOnlineKeywords,
 } from '../utils/bibleFetcher';
-import { getLiturgicalDayInfo } from '../utils/liturgicalCalendar';
+import { getDailyReadingGuide, getLiturgicalDayInfo } from '../utils/liturgicalCalendar';
 import {
   fetchUniversalisForLiturgicalDay,
   getUniversalisUrl,
@@ -96,8 +96,9 @@ export const BiblePanel: React.FC<BiblePanelProps> = ({
     fetchUniversalisForLiturgicalDay(liturgical, 'asia.malaysia')
       .then(({ massData, citations, universalisUrl: nextUrl }) => {
         if (!cancelled) {
+          const fallbackGuide = getDailyReadingGuide(liturgical.isoDate);
           setUniversalisCitations(
-            citations.length > 0 ? citations : liturgical.suggestedReadings
+            massData && citations.length > 0 ? citations : fallbackGuide
           );
           setUniversalisTitle(massData?.title ?? '');
           setUniversalisDateLabel(massData?.date ?? '');
@@ -107,7 +108,7 @@ export const BiblePanel: React.FC<BiblePanelProps> = ({
       .catch((err) => {
         if (!cancelled) {
           setUniversalisError(err instanceof Error ? err.message : String(err));
-          setUniversalisCitations(liturgical.suggestedReadings);
+          setUniversalisCitations(getDailyReadingGuide(liturgical.isoDate));
           setUniversalisTitle('');
           setUniversalisDateLabel('');
           setUniversalisUrl(getUniversalisUrl(liturgical.isoDate, 'asia.malaysia'));
@@ -419,7 +420,7 @@ export const BiblePanel: React.FC<BiblePanelProps> = ({
               </div>
               <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
                 <span className="text-[11px] font-semibold text-slate-500">
-                  {universalisLoading ? 'Loading readings...' : 'Suggested:'}
+                  {universalisLoading ? 'Loading readings...' : 'Reading Guide:'}
                 </span>
                 {(universalisLoading ? [] : universalisCitations).map((ref) => (
                   <button
@@ -433,6 +434,17 @@ export const BiblePanel: React.FC<BiblePanelProps> = ({
                     {ref}
                   </button>
                 ))}
+                {!universalisLoading && universalisCitations.length === 0 && (
+                  <a
+                    href={universalisUrl || 'https://universalis.com/asia.malaysia/mass.htm'}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white border border-sky-200 hover:border-sky-400 text-[11px] font-medium text-sky-700 hover:underline"
+                  >
+                    <ExternalLink className="w-3 h-3" />
+                    No local guide for this date — Open Universalis
+                  </a>
+                )}
                 {universalisLoading && (
                   <span className="px-2 py-0.5 rounded-md bg-stone-100 text-stone-500 text-[11px] animate-pulse">Loading…</span>
                 )}
